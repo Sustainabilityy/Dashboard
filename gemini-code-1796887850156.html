@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PT GGF — Solar Operation & Fuel Intelligence Dashboard</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            bgBase: '#070B14',
+            bgCard: '#0E1525',
+            bgElevated: '#151F36',
+            accentAmber: '#F59E0B',
+            accentEmerald: '#10B981',
+            accentCyan: '#06B6D4',
+            accentIndigo: '#6366F1',
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Apache ECharts -->
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+  <!-- SheetJS (untuk baca langsung file Excel jika diupload) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- GSAP 3 -->
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    body {
+      background-color: #070B14;
+      background-image:
+        radial-gradient(circle at 12% 10%, rgba(245, 158, 11, 0.08), transparent 32%),
+        radial-gradient(circle at 88% 15%, rgba(6, 182, 212, 0.08), transparent 35%),
+        radial-gradient(circle at 50% 90%, rgba(16, 185, 129, 0.06), transparent 40%);
+      color: #E2E8F0;
+      overflow-x: hidden;
+    }
+    .glass-card {
+      background: rgba(14, 21, 37, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.6);
+      transition: border-color 0.25s ease, transform 0.25s ease;
+    }
+    .glass-card:hover {
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+    .nav-pill.active {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(245, 158, 11, 0.08));
+      border-color: rgba(245, 158, 11, 0.55);
+      color: #FBBF24;
+    }
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: #070B14; }
+    ::-webkit-scrollbar-thumb { background: #1E293B; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #334155; }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-amber-500/30 selection:text-amber-200">
+
+  <!-- TOP NAVBAR -->
+  <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-[#070B14]/85 backdrop-blur-xl">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <!-- Brand -->
+      <div class="flex items-center gap-3.5">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-amber-500/20">
+          <i data-lucide="fuel" class="w-5 h-5 text-slate-950 stroke-[2.4]"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-display font-extrabold text-base sm:text-lg tracking-tight text-white">
+              SOLAR OPERATION DASHBOARD
+            </h1>
+            <span id="connectionBadge" class="px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30">
+              Menunggu Data
+            </span>
+          </div>
+          <p class="text-xs text-slate-400">PT Great Giant Foods • Energy & Climate Sustainability Analytics</p>
+        </div>
+      </div>
+
+      <!-- Global Filters & Actions -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <!-- Year Filter -->
+        <div class="flex items-center gap-1.5 bg-slate-900/90 border border-slate-700/70 rounded-xl px-3 py-1.5">
+          <i data-lucide="calendar" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span class="text-xs text-slate-400">Tahun:</span>
+          <select id="yearFilter" class="bg-transparent text-xs font-semibold text-white focus:outline-none cursor-pointer">
+            <option value="ALL">Semua (2019–2026)</option>
+          </select>
+        </div>
+
+        <!-- Month Filter -->
+        <div class="flex items-center gap-1.5 bg-slate-900/90 border border-slate-700/70 rounded-xl px-3 py-1.5">
+          <i data-lucide="clock" class="w-3.5 h-3.5 text-cyan-400"></i>
+          <span class="text-xs text-slate-400">Bulan:</span>
+          <select id="monthFilter" class="bg-transparent text-xs font-semibold text-white focus:outline-none cursor-pointer">
+            <option value="ALL">Semua Bulan (YTD)</option>
+            <option value="1">Januari</option>
+            <option value="2">Februari</option>
+            <option value="3">Maret</option>
+            <option value="4">April</option>
+            <option value="5">Mei</option>
+            <option value="6">Juni</option>
+            <option value="7">Juli</option>
+            <option value="8">Agustus</option>
+            <option value="9">September</option>
+            <option value="10">Oktober</option>
+            <option value="11">November</option>
+            <option value="12">Desember</option>
+          </select>
+        </div>
+
+        <!-- Upload Excel Direct -->
+        <label class="cursor-pointer flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/35 transition">
+          <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+          <span>Load Excel (.xlsx)</span>
+          <input type="file" id="excelInput" accept=".xlsx,.xls" class="hidden" />
+        </label>
+
+        <!-- Config API Button -->
+        <button id="openApiModal" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          <i data-lucide="database" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span>Koneksi Sheets</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 pb-2.5 flex items-center gap-2 overflow-x-auto">
+      <button data-tab="overview" class="nav-pill active px-3.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-800 text-slate-300 hover:text-white whitespace-nowrap flex items-center gap-1.5 transition">
+        <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i> 1. GGF & GGP Overview
+      </button>
+      <button data-tab="process-pine" class="nav-pill px-3.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-800 text-slate-300 hover:text-white whitespace-nowrap flex items-center gap-1.5 transition">
+        <i data-lucide="layers" class="w-3.5 h-3.5"></i> 2. Process Pine (Plantation, FS, Factory)
+      </button>
+      <button data-tab="non-pine" class="nav-pill px-3.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-800 text-slate-300 hover:text-white whitespace-nowrap flex items-center gap-1.5 transition">
+        <i data-lucide="sprout" class="w-3.5 h-3.5"></i> 3. Banana, Compost, GOFF, Fresh Pine & Utility
+      </button>
+      <button data-tab="produksi" class="nav-pill px-3.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-800 text-slate-300 hover:text-white whitespace-nowrap flex items-center gap-1.5 transition">
+        <i data-lucide="trending-up" class="w-3.5 h-3.5"></i> 4. Produksi Nanas & Intensitas Energi
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT -->
+  <main class="max-w-[1600px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- Empty / Onboarding Banner (muncul saat belum ada data ter-load) -->
+    <section id="welcomeBanner" class="glass-card rounded-2xl p-6 border-amber-500/30 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div class="space-y-1">
+        <h2 class="font-display font-bold text-base text-white flex items-center gap-2">
+          <i data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i>
+          Hubungkan Google Spreadsheet atau Pilih File Excel Anda
+        </h2>
+        <p class="text-xs text-slate-400 max-w-3xl leading-relaxed">
+          Klik <strong class="text-emerald-300">Load Excel (.xlsx)</strong> di pojok kanan atas untuk langsung memvisualisasikan file <code class="text-amber-300">Dasboard Solar (7).xlsx</code> secara instan, atau klik <strong class="text-amber-300">Koneksi Sheets</strong> untuk menyambungkan URL Web App Google Apps Script secara permanen di GitHub Pages.
+        </p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <label class="cursor-pointer px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition shadow-lg shadow-amber-500/20">
+          Pilih File Excel Sekarang
+          <input type="file" id="excelInputHero" accept=".xlsx,.xls" class="hidden" />
+        </label>
+      </div>
+    </section>
+
+    <!-- TOP KPI CARDS (Selalu tampil & animasi GSAP) -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div class="kpi-card glass-card rounded-2xl p-4 relative overflow-hidden">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Total GGF Group</span>
+          <span class="p-1.5 rounded-lg bg-amber-500/15 text-amber-400"><i data-lucide="building-2" class="w-4 h-4"></i></span>
+        </div>
+        <div class="mt-2.5 font-mono text-xl sm:text-2xl font-bold text-white" id="kpiGGF">0</div>
+        <div class="mt-1 text-[11px] text-slate-400 flex items-center justify-between">
+          <span>Liter Solar (GGP+UJA+Bro+GGL)</span>
+          <span class="text-amber-400 font-mono">100%</span>
+        </div>
+      </div>
+
+      <div class="kpi-card glass-card rounded-2xl p-4 relative overflow-hidden">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Total PT GGP</span>
+          <span class="p-1.5 rounded-lg bg-cyan-500/15 text-cyan-400"><i data-lucide="factory" class="w-4 h-4"></i></span>
+        </div>
+        <div class="mt-2.5 font-mono text-xl sm:text-2xl font-bold text-white" id="kpiGGP">0</div>
+        <div class="mt-1 text-[11px] text-slate-400 flex items-center justify-between">
+          <span>Kontribusi terhadap GGF</span>
+          <span class="text-cyan-400 font-mono" id="kpiGGPPct">0%</span>
+        </div>
+      </div>
+
+      <div class="kpi-card glass-card rounded-2xl p-4 relative overflow-hidden">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Process Pine</span>
+          <span class="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-400"><i data-lucide="cpu" class="w-4 h-4"></i></span>
+        </div>
+        <div class="mt-2.5 font-mono text-xl sm:text-2xl font-bold text-white" id="kpiPP">0</div>
+        <div class="mt-1 text-[11px] text-slate-400 flex items-center justify-between">
+          <span>Porsi terhadap GGP</span>
+          <span class="text-emerald-400 font-mono" id="kpiPPPct">0%</span>
+        </div>
+      </div>
+
+      <div class="kpi-card glass-card rounded-2xl p-4 relative overflow-hidden">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Plantation & FS</span>
+          <span class="p-1.5 rounded-lg bg-indigo-500/15 text-indigo-400"><i data-lucide="tractor" class="w-4 h-4"></i></span>
+        </div>
+        <div class="mt-2.5 font-mono text-xl sm:text-2xl font-bold text-white" id="kpiPltFs">0</div>
+        <div class="mt-1 text-[11px] text-slate-400 flex items-center justify-between">
+          <span>Field Operations (Pine)</span>
+          <span class="text-indigo-400 font-mono" id="kpiPltFsPct">0%</span>
+        </div>
+      </div>
+
+      <div class="kpi-card glass-card rounded-2xl p-4 relative overflow-hidden">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Produksi Nanas</span>
+          <span class="p-1.5 rounded-lg bg-rose-500/15 text-rose-400"><i data-lucide="award" class="w-4 h-4"></i></span>
+        </div>
+        <div class="mt-2.5 font-mono text-xl sm:text-2xl font-bold text-white" id="kpiNanas">0</div>
+        <div class="mt-1 text-[11px] text-slate-400 flex items-center justify-between">
+          <span>Intensitas Solar/Ton</span>
+          <span class="text-rose-400 font-mono" id="kpiIntensity">0 L/Ton</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 1: OVERVIEW ==================== -->
+    <div id="tab-overview" class="tab-panel space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Main Trend Chart -->
+        <div class="glass-card rounded-2xl p-5 lg:col-span-8">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="font-display font-bold text-sm text-white">Tren Konsumsi Solar Bulanan & Multi-Tahun</h3>
+              <p class="text-xs text-slate-400">Perbandingan seluruh komoditas/yield utama PT GGP</p>
+            </div>
+          </div>
+          <div id="chartOverviewTrend" class="w-full h-[350px]"></div>
+        </div>
+
+        <!-- GGF Entity & Yield Donut -->
+        <div class="glass-card rounded-2xl p-5 lg:col-span-4 flex flex-col justify-between">
+          <div>
+            <h3 class="font-display font-bold text-sm text-white">Proporsi Yield PT GGP</h3>
+            <p class="text-xs text-slate-400">Distribusi konsumsi solar per lini operasi</p>
+          </div>
+          <div id="chartYieldDonut" class="w-full h-[260px]"></div>
+          <div id="entitySummaryBox" class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800 text-xs"></div>
+        </div>
+      </div>
+
+      <!-- Annual Comparison Table & Bar -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="glass-card rounded-2xl p-5 lg:col-span-6">
+          <h3 class="font-display font-bold text-sm text-white mb-1">Perbandingan Tahunan GGF Group (2019–2026)</h3>
+          <p class="text-xs text-slate-400 mb-3">PT GGP, PT GGL, PT UJA, dan PT Bromelin Enzyme</p>
+          <div id="chartAnnualEntities" class="w-full h-[300px]"></div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5 lg:col-span-6 overflow-x-auto">
+          <h3 class="font-display font-bold text-sm text-white mb-1">Matriks Ringkasan GGP Overview</h3>
+          <p class="text-xs text-slate-400 mb-3">Akumulasi liter solar sesuai filter Tahun & Bulan aktif</p>
+          <table class="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 text-slate-400 uppercase text-[10px]">
+                <th class="py-2.5 px-2">Yield / Unit Operasi</th>
+                <th class="py-2.5 px-2 text-right">Volume Solar (L)</th>
+                <th class="py-2.5 px-2 text-right">Share (%)</th>
+                <th class="py-2.5 px-2">Visual</th>
+              </tr>
+            </thead>
+            <tbody id="tableYieldBody" class="divide-y divide-slate-800/60 font-mono"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 2: PROCESS PINE DRILLDOWN ==================== -->
+    <div id="tab-process-pine" class="tab-panel hidden space-y-6">
+      <!-- Process Pine Sub-Nav & Level 1 Breakdown -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="glass-card rounded-2xl p-5 lg:col-span-5">
+          <h3 class="font-display font-bold text-sm text-white mb-1">Struktur Bagian Process Pine</h3>
+          <p class="text-xs text-slate-400 mb-3">Plantation, Farming Service, Factory, Umum, Riset, CMN</p>
+          <div id="chartPPBagian" class="w-full h-[310px]"></div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5 lg:col-span-7">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="font-display font-bold text-sm text-white">Plantation Drilldown (PG & Aktivitas)</h3>
+              <p class="text-xs text-slate-400">Filter PG 1, PG 2, PG 3 untuk membedah Irigasi, Spraying, dll.</p>
+            </div>
+            <select id="pgFilter" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-amber-300 font-semibold">
+              <option value="ALL">Semua PG (PG 1 - PG 3)</option>
+            </select>
+          </div>
+          <div id="chartPlantationBD" class="w-full h-[310px]"></div>
+        </div>
+      </div>
+
+      <!-- Farming Service & Factory + Umum + Riset -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="glass-card rounded-2xl p-5 lg:col-span-7">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="font-display font-bold text-sm text-white">Farming Service Drilldown (FS & Unit Alat Berat)</h3>
+              <p class="text-xs text-slate-400">Top unit pemakai solar (*Harvester Cameco, Truck Panen, Excavator*, dll.)</p>
+            </div>
+            <select id="fsFilter" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-cyan-300 font-semibold">
+              <option value="ALL">Semua FS (FS 1 - FS 4 & Umum)</option>
+            </select>
+          </div>
+          <div id="chartFarmingServiceBD" class="w-full h-[340px]"></div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5 lg:col-span-5">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="font-display font-bold text-sm text-white">Factory, Umum & Riset Breakdown</h3>
+              <p class="text-xs text-slate-400">Cannery, F. Keeping, Warehouse, General Affair, Precision Ag</p>
+            </div>
+            <select id="supportCatFilter" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-emerald-300 font-semibold">
+              <option value="fac">Factory Process Pine</option>
+              <option value="umum">Umum Process Pine</option>
+              <option value="riset">Riset & Aktivitas</option>
+            </select>
+          </div>
+          <div id="chartSupportBD" class="w-full h-[340px]"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 3: NON-PINE & UTILITY ==================== -->
+    <div id="tab-non-pine" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div class="glass-card rounded-2xl p-5">
+          <h3 class="font-display font-bold text-sm text-amber-400 mb-1">Banana Breakdown</h3>
+          <p class="text-xs text-slate-400 mb-2">Irigasi, Genset, PH Banana, Boom Spray, Harvesting</p>
+          <div id="chartBanana" class="w-full h-[270px]"></div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5">
+          <h3 class="font-display font-bold text-sm text-cyan-400 mb-1">Fresh Pine Breakdown</h3>
+          <p class="text-xs text-slate-400 mb-2">Irigasi, Packing Pineapple, CMN Field Support, Truck</p>
+          <div id="chartFreshPine" class="w-full h-[270px]"></div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5">
+          <h3 class="font-display font-bold text-sm text-emerald-400 mb-1">GOFF Breakdown</h3>
+          <p class="text-xs text-slate-400 mb-2">Irigasi, CMN, Wheel Tractor, Guava, Hand Tractor</p>
+          <div id="chartGoff" class="w-full h-[270px]"></div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5">
+          <h3 class="font-display font-bold text-sm text-indigo-400 mb-1">Compost Division</h3>
+          <p class="text-xs text-slate-400 mb-2">Predecompost, Aplikasi Compost, Dump Truck, Excavator</p>
+          <div id="chartCompost" class="w-full h-[270px]"></div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5">
+          <h3 class="font-display font-bold text-sm text-rose-400 mb-1">Power Plant</h3>
+          <p class="text-xs text-slate-400 mb-2">Power House, Unit Bergerak, Ignition Fuel Boiler</p>
+          <div id="chartPowerPlant" class="w-full h-[270px]"></div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5">
+          <h3 class="font-display font-bold text-sm text-purple-400 mb-1">Dairy Processing</h3>
+          <p class="text-xs text-slate-400 mb-2">Common Dairy Processing, Flavor Milk, Packaging</p>
+          <div id="chartDairy" class="w-full h-[270px]"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 4: PRODUKSI NANAS ==================== -->
+    <div id="tab-produksi" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="glass-card rounded-2xl p-5 lg:col-span-8">
+          <h3 class="font-display font-bold text-sm text-white mb-1">Produksi Nanas per Plantation Group (PG1, PG2, PG3)</h3>
+          <p class="text-xs text-slate-400 mb-3">Tren produksi bulanan & kontribusi masing-masing PG</p>
+          <div id="chartProduksiNanas" class="w-full h-[350px]"></div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5 lg:col-span-4">
+          <h3 class="font-display font-bold text-sm text-white mb-1">Rasio Intensitas Energi (Solar / Produksi)</h3>
+          <p class="text-xs text-slate-400 mb-3">Efisiensi penggunaan solar Process Pine terhadap output produksi</p>
+          <div id="chartIntensitas" class="w-full h-[350px]"></div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- MODAL KONFIGURASI GOOGLE APPS SCRIPT -->
+  <div id="apiModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-card rounded-2xl max-w-lg w-full p-6 space-y-4 border-slate-700">
+      <div class="flex items-center justify-between">
+        <h3 class="font-display font-bold text-base text-white flex items-center gap-2">
+          <i data-lucide="link" class="w-4 h-4 text-amber-400"></i>
+          Koneksi Live Google Spreadsheet
+        </h3>
+        <button id="closeApiModal" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <p class="text-xs text-slate-400 leading-relaxed">
+        Tempel <strong>Web App URL</strong> hasil deploy Google Apps Script (<code class="text-amber-300">Code.gs</code>) agar dashboard menarik data terbaru secara otomatis setiap kali dibuka di GitHub Pages.
+      </p>
+      <div class="space-y-2">
+        <label class="text-xs font-semibold text-slate-300">Google Apps Script Web App URL</label>
+        <input type="url" id="gasUrlInput" placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+               class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-white focus:border-amber-500 focus:outline-none" />
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button id="saveGasUrlBtn" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition">
+          Simpan & Sinkronkan Data
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // STATE & PALETTE
+    // =========================================================================
+    const PALETTE = ['#F59E0B', '#06B6D4', '#10B981', '#6366F1', '#F43F5E', '#A855F7', '#EC4899', '#84CC16', '#38BDF8', '#FB923C'];
+    const MONTH_NAMES = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const STORAGE_KEY_URL = 'GGF_SOLAR_GAS_URL';
+
+    // Anda dapat menempelkan URL Web App default di sini setelah deploy Apps Script:
+    const DEFAULT_GAS_URL = localStorage.getItem(STORAGE_KEY_URL) || '';
+
+    let ALL_RECORDS = [];
+    let CHARTS = {};
+
+    // =========================================================================
+    // INIT & EVENT LISTENERS
+    // =========================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      initCharts();
+      bindEvents();
+
+      // Animasi masuk awal GSAP
+      gsap.from('.kpi-card', {
+        y: 22, opacity: 0, duration: 0.65, stagger: 0.08, ease: 'power3.out'
+      });
+
+      if (DEFAULT_GAS_URL) {
+        document.getElementById('gasUrlInput').value = DEFAULT_GAS_URL;
+        fetchFromGAS(DEFAULT_GAS_URL);
+      }
+    });
+
+    function bindEvents() {
+      // Tab navigation
+      document.querySelectorAll('.nav-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.nav-pill').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          const target = btn.dataset.tab;
+
+          document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+          const panel = document.getElementById(`tab-${target}`);
+          panel.classList.remove('hidden');
+
+          gsap.fromTo(panel, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out' });
+          setTimeout(() => Object.values(CHARTS).forEach(c => c && c.resize()), 50);
+        });
+      });
+
+      // Filters
+      ['yearFilter', 'monthFilter', 'pgFilter', 'fsFilter', 'supportCatFilter'].forEach(id => {
+        document.getElementById(id).addEventListener('change', renderDashboard);
+      });
+
+      // Excel direct upload
+      ['excelInput', 'excelInputHero'].forEach(id => {
+        document.getElementById(id).addEventListener('change', handleExcelUpload);
+      });
+
+      // Modal GAS
+      const modal = document.getElementById('apiModal');
+      document.getElementById('openApiModal').addEventListener('click', () => modal.classList.remove('hidden'));
+      document.getElementById('closeApiModal').addEventListener('click', () => modal.classList.add('hidden'));
+      document.getElementById('saveGasUrlBtn').addEventListener('click', () => {
+        const url = document.getElementById('gasUrlInput').value.trim();
+        if (!url) return;
+        localStorage.setItem(STORAGE_KEY_URL, url);
+        modal.classList.add('hidden');
+        fetchFromGAS(url);
+      });
+
+      window.addEventListener('resize', () => Object.values(CHARTS).forEach(c => c && c.resize()));
+    }
+
+    function setBadge(text, colorClass) {
+      const b = document.getElementById('connectionBadge');
+      b.textContent = text;
+      b.className = `px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider rounded-full border ${colorClass}`;
+    }
+
+    // =========================================================================
+    // DATA FETCHING (GOOGLE APPS SCRIPT & DIRECT EXCEL PARSER)
+    // =========================================================================
+    async function fetchFromGAS(url) {
+      setBadge('Sinkronisasi...', 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30');
+      try {
+        const res = await fetch(url);
+        const json = await res.json();
+        if (json.status === 'ok' && Array.isArray(json.records)) {
+          ALL_RECORDS = json.records;
+          onDataLoaded(`Live Sheets (${ALL_RECORDS.length} Bulan)`);
+        } else {
+          throw new Error(json.message || 'Format JSON tidak sesuai');
+        }
+      } catch (err) {
+        setBadge('Gagal Koneksi', 'bg-rose-500/15 text-rose-300 border-rose-500/30');
+        alert('Gagal memuat dari Google Sheets: ' + err.message);
+      }
+    }
+
+    function handleExcelUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      setBadge('Memproses Excel...', 'bg-amber-500/15 text-amber-300 border-amber-500/30');
+
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        const wb = XLSX.read(evt.target.result, { type: 'array', cellDates: true });
+        const sheetName = wb.SheetNames.includes('Database Dashboard 1.') ? 'Database Dashboard 1.' : wb.SheetNames[0];
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: null });
+        ALL_RECORDS = parseDatabaseRows(rows);
+        onDataLoaded(`Excel: ${file.name}`);
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function parseDatabaseRows(rows) {
+      const num = v => (v === null || v === undefined || v === '' || isNaN(Number(v))) ? 0 : Number(v);
+      const txt = v => (v === null || v === undefined) ? '' : String(v).trim();
+      const add = (obj, k, v) => { if (k) obj[k] = (obj[k] || 0) + v; };
+      const map = {};
+
+      for (let i = 1; i < rows.length; i++) {
+        const r = rows[i];
+        if (!r || !r[2] || !r[1] || txt(r[2]) === '') continue;
+        const y = parseInt(r[2], 10);
+        let m = 1;
+        if (r[1] instanceof Date) m = r[1].getMonth() + 1;
+        else {
+          const p = String(r[1]).split('-');
+          if (p.length >= 2) m = parseInt(p[1], 10);
+        }
+        if (isNaN(y) || isNaN(m)) continue;
+
+        const key = `${y}-${String(m).padStart(2, '0')}`;
+        if (!map[key]) {
+          map[key] = {
+            y, m,
+            ent: { GGP: 0, UJA: 0, Bromelin: 0, GGL: 0 },
+            yield: {}, pp: {}, fac: {}, plt: {}, umum: {}, fs: {}, riset: {},
+            ban: {}, comp: {}, goff: {}, fp: {}, pwr: {}, dairy: {}, nanas: {}
+          };
+        }
+        const d = map[key];
+        if (txt(r[35]) !== '') d.ent.GGP += num(r[35]);
+        if (txt(r[37]) !== '') d.ent.UJA += num(r[37]);
+        if (txt(r[39]) !== '') d.ent.Bromelin += num(r[39]);
+        if (txt(r[41]) !== '') d.ent.GGL += num(r[41]);
+
+        add(d.yield, txt(r[3]), num(r[4]));
+        add(d.pp, txt(r[6]), num(r[7]));
+        add(d.fac, txt(r[9]), num(r[10]));
+        if (txt(r[13]) || txt(r[15])) add(d.plt, `${txt(r[13])}|${txt(r[14])}|${txt(r[15])}`, num(r[16]));
+        add(d.umum, txt(r[20]), num(r[21]));
+        if (txt(r[24]) || txt(r[26])) add(d.fs, `${txt(r[24])}|${txt(r[25])}|${txt(r[26])}`, num(r[27]));
+        add(d.riset, txt(r[31]), num(r[32]));
+        add(d.ban, txt(r[43]), num(r[44]));
+        add(d.comp, txt(r[47]), num(r[48]));
+        add(d.goff, txt(r[51]), num(r[52]));
+        if (txt(r[55]) || txt(r[56])) add(d.fp, `${txt(r[55])}|${txt(r[56])}`, num(r[57]));
+        add(d.pwr, txt(r[60]), num(r[61]));
+        add(d.dairy, txt(r[64]), num(r[65]));
+        add(d.nanas, txt(r[68]), num(r[69]));
+      }
+
+      return Object.keys(map).sort().map(k => {
+        const it = map[k];
+        it.pltArr = Object.entries(it.plt).map(([k, v]) => [...k.split('|'), v]);
+        it.fsArr = Object.entries(it.fs).map(([k, v]) => [...k.split('|'), v]);
+        it.fpArr = Object.entries(it.fp).map(([k, v]) => [...k.split('|'), v]);
+        delete it.plt; delete it.fs; delete it.fp;
+        return it;
+      });
+    }
+
+    function onDataLoaded(sourceLabel) {
+      document.getElementById('welcomeBanner').classList.add('hidden');
+      setBadge(sourceLabel, 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35');
+
+      // Populate dynamic Year, PG, and FS dropdowns
+      const years = [...new Set(ALL_RECORDS.map(r => r.y))].sort((a, b) => b - a);
+      const ySel = document.getElementById('yearFilter');
+      ySel.innerHTML = `<option value="ALL">Semua Tahun (${years[years.length-1]}–${years[0]})</option>` +
+        years.map(y => `<option value="${y}" ${y === years[0] ? 'selected' : ''}>Tahun ${y}</option>`).join('');
+
+      const pgs = new Set(), fss = new Set();
+      ALL_RECORDS.forEach(r => {
+        (r.pltArr || []).forEach(x => x[0] && pgs.add(x[0]));
+        (r.fsArr || []).forEach(x => x[0] && fss.add(x[0]));
+      });
+      document.getElementById('pgFilter').innerHTML = `<option value="ALL">Semua PG</option>` +
+        [...pgs].sort().map(p => `<option value="${p}">${p}</option>`).join('');
+      document.getElementById('fsFilter').innerHTML = `<option value="ALL">Semua FS</option>` +
+        [...fss].sort().map(f => `<option value="${f}">${f}</option>`).join('');
+
+      renderDashboard();
+    }
+
+    // =========================================================================
+    // CHART INITIALIZATION & RENDERING
+    // =========================================================================
+    function initCharts() {
+      const ids = [
+        'chartOverviewTrend', 'chartYieldDonut', 'chartAnnualEntities',
+        'chartPPBagian', 'chartPlantationBD', 'chartFarmingServiceBD', 'chartSupportBD',
+        'chartBanana', 'chartFreshPine', 'chartGoff', 'chartCompost', 'chartPowerPlant', 'chartDairy',
+        'chartProduksiNanas', 'chartIntensitas'
+      ];
+      ids.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) CHARTS[id] = echarts.init(el, 'dark');
+      });
+    }
+
+    function fmt(n) {
+      return Math.round(n).toLocaleString('id-ID');
+    }
+
+    function animateCounter(elId, targetVal, suffix = '') {
+      const el = document.getElementById(elId);
+      const obj = { val: 0 };
+      gsap.to(obj, {
+        val: targetVal,
+        duration: 0.9,
+        ease: 'power2.out',
+        onUpdate: () => {
+          el.textContent = Math.round(obj.val).toLocaleString('id-ID') + suffix;
+        }
